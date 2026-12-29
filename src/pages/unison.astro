@@ -168,6 +168,25 @@ let body = reqwest::blocking::get(
 println!("{body}");` },
   ]} />
 
+  <h2>Who can use Unison</h2>
+  <p>You can use the Unison API and the database dump if you are:</p>
+  <ul>
+    <li>a person, for yourself or for a project you do not sell</li>
+    <li>a non-profit, school, library or public body</li>
+    <li>
+      an open-source project, even one with a paid tier, as long as the app's full source code is public under an
+      OSI-approved license and Unison lyrics are free to every user of the app
+    </li>
+  </ul>
+  <p>
+    Companies and other businesses cannot use Unison, even if their product is free. This applies from
+    <strong>13 November 2026</strong>.
+  </p>
+  <p>
+    The full terms are in the
+    <a href="https://github.com/better-lyrics/unison/blob/master/LICENSE-DATA.md" target="_blank" rel="noopener noreferrer">Unison Community License</a>.
+  </p>
+
   <h2>Attribution</h2>
   <p>
     Any app that shows Unison lyrics must credit Unison and the person who submitted them. The credit can
@@ -187,8 +206,9 @@ println!("{body}");` },
 
   <h3>If you use the database dump</h3>
   <p>
-    The <a href="https://github.com/better-lyrics/unison#database-dump" target="_blank" rel="noopener noreferrer">dump</a> license (ODbL) requires the
-    Unison credit. The submitter credit is our request rather than a license term. A lyric's
+    The <a href="https://github.com/better-lyrics/unison#database-dump" target="_blank" rel="noopener noreferrer">dump</a> is under the
+    <a href="https://github.com/better-lyrics/unison/blob/master/LICENSE-DATA.md" target="_blank" rel="noopener noreferrer">Unison Community License 1.0</a>,
+    which requires the Unison credit. Dumps published before 13 November 2026 stay under ODbL 1.0. The submitter credit is our request rather than a license term. A lyric's
     <code>submitter_key_id</code>, when set, matches a row in <code>contributors</code>, which has the
     submitter's <code>display_name</code> and <code>profile_url</code>. The lyric's <code>url</code> column links
     to its page on Unison.
