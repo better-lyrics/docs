@@ -1,0 +1,180 @@
+---
+import DocsLayout from '../layouts/DocsLayout.astro';
+---
+
+<DocsLayout title="External display">
+  <p>
+    Better Lyrics can show what is playing on a display outside the browser: a small screen on the desk,
+    a microcontroller with a panel, a retired car dashboard display, another program on a virtual serial port.
+    The display gets the track, the playback position, the lyrics with their word timing, the album art and the
+    theme's colors, and can send a few transport controls back.
+  </p>
+  <p>
+    Nothing about it is specific to one device. Better Lyrics writes lines of JSON to a serial port through the browser's
+    <a href="https://developer.mozilla.org/docs/Web/API/Web_Serial_API" target="_blank" rel="noopener noreferrer">Web Serial API</a>,
+    and anything that can read them can be a display. This page covers the option and the protocol a display has to speak.
+  </p>
+  <p class="note">
+    This describes the feature proposed in
+    <a href="https://github.com/better-lyrics/better-lyrics/issues/1205" target="_blank" rel="noopener noreferrer">better-lyrics#1205</a>.
+    The full specification is <code>docs/serial-display-protocol.md</code> in the Better Lyrics repository.
+  </p>
+
+  <h2>The option</h2>
+  <ul>
+    <li>It is off by default. Switch it on in the extension's options under <strong>Display</strong>, <strong>Lyrics</strong>, <strong>External display</strong>. For a device on a real UART, pick its baud rate there too. A USB device ignores it.</li>
+    <li>A connect button then appears at the end of the lyrics dock on YouTube Music. Clicking it opens the browser's own port chooser. The button shows whether a display is connected and the name the display gave itself.</li>
+    <li>A port that was picked before is reopened on the next visit and when the device is plugged back in. Disconnecting from the button gives the port's permission back.</li>
+    <li>It needs a browser with Web Serial, which today means Chromium-based ones. Elsewhere neither the setting nor the button is shown. Brave keeps Web Serial behind a switch on <code>brave://flags</code>.</li>
+    <li>Nothing is sent anywhere but to the port you pick. While a display is connected, lyrics are loaded for every song that plays, as they are while the floating lyrics window is open.</li>
+  </ul>
+
+  <h2>Transport and framing</h2>
+  <ul>
+    <li>Any serial byte stream. On USB CDC-ACM the baud rate is ignored. On a UART the default is 115200 8N1.</li>
+    <li>UTF-8 text, one JSON object per line, ended by <code>\n</code>. Every message has a string <code>type</code>.</li>
+    <li>All times are integers in milliseconds.</li>
+    <li>A receiver ignores empty lines, lines that are not JSON, message types it does not know and fields it does not know. That is how the protocol stays forward compatible.</li>
+    <li>The host keeps lines under 8 KiB. A receiver accepts at least 16 KiB per line.</li>
+  </ul>
+  <p>The <strong>host</strong> is the computer running the player. The <strong>device</strong> is the display.</p>
+
+  <h2>Session</h2>
+  <ol>
+    <li>After opening the port the host sends <code>hello</code> with a fresh random <code>session</code>, and repeats it every 2 seconds until it is answered.</li>
+    <li>The device answers with its own <code>hello</code>, echoing <code>session</code> and saying in <code>want</code> what it can use.</li>
+    <li>The host sends a snapshot: <code>track</code>, <code>state</code>, then lyrics, artwork and theme as the device asked for them.</li>
+    <li>From then on the host sends a message whenever the thing it describes changes.</li>
+    <li>The device sends <code>ping</code> about every two seconds. The host answers at once with <code>state</code>, or <code>pong</code> when no track is loaded.</li>
+  </ol>
+  <p>
+    The ping is what keeps a display in time with a background tab. Browsers throttle timers in hidden tabs,
+    so the host never relies on one: its answer is triggered by the incoming bytes.
+    A device that hears nothing for about 7 seconds treats the host as gone.
+  </p>
+  <p>
+    A device <code>hello</code> without <code>session</code> means it has just started, and the host begins again with a new session.
+    The host ignores every <code>command</code> that arrives before the device has acknowledged the current session,
+    so a button press that sat in a serial buffer cannot pause the music later.
+  </p>
+
+  <h2>Host to device</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Message</th>
+        <th>Fields</th>
+        <th>Sent</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>hello</code></td>
+        <td><code>protocol</code> (1), <code>app</code>, <code>version</code>, <code>session</code></td>
+        <td>On opening the port, until acknowledged</td>
+      </tr>
+      <tr>
+        <td><code>track</code></td>
+        <td><code>id</code>, <code>title</code>, <code>artist</code>, <code>album</code>, <code>duration</code>, <code>artworkUrl</code></td>
+        <td>When the track changes. Everything received for the previous track is void</td>
+      </tr>
+      <tr>
+        <td><code>state</code></td>
+        <td><code>id</code>, <code>playing</code>, <code>position</code>, <code>rate</code>, <code>volume</code> (0 to 100), <code>muted</code></td>
+        <td>On play, pause, seek, rate, volume or mute changes, and as the answer to every <code>ping</code></td>
+      </tr>
+      <tr>
+        <td><code>lyrics</code></td>
+        <td><code>id</code>, <code>status</code> (<code>loading</code>, <code>ok</code>, <code>none</code>, <code>error</code>), <code>sync</code> (<code>word</code>, <code>line</code>, <code>none</code>), <code>count</code>, <code>source</code>, <code>language</code>, <code>rtl</code></td>
+        <td>Opens a block of lyrics. A new one replaces the block sent before</td>
+      </tr>
+      <tr>
+        <td><code>line</code></td>
+        <td><code>index</code>, <code>start</code>, <code>end</code>, <code>text</code>, <code>words</code>, <code>translation</code>, <code>romanization</code>, <code>agent</code>, <code>background</code>, <code>instrumental</code>, <code>rtl</code></td>
+        <td><code>count</code> times after <code>lyrics</code>, in order of <code>start</code></td>
+      </tr>
+      <tr>
+        <td><code>lyrics_end</code></td>
+        <td><code>id</code></td>
+        <td>Closes the block</td>
+      </tr>
+      <tr>
+        <td><code>artwork</code>, <code>artwork_chunk</code></td>
+        <td>The cover, scaled and encoded as the device asked, in base64 chunks</td>
+        <td>When the cover is ready, if the device asked for artwork</td>
+      </tr>
+      <tr>
+        <td><code>theme</code></td>
+        <td><code>vars</code>: <code>--blyrics-*</code> style tokens resolved to plain <code>rgba()</code>, <code>px</code> and <code>ms</code> values</td>
+        <td>When the theme or the cover's colors change, if the device asked for the theme</td>
+      </tr>
+      <tr>
+        <td><code>pong</code>, <code>bye</code></td>
+        <td>None</td>
+        <td>The answer to a <code>ping</code> without a track, and a deliberate disconnect</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h3>Lines and words</h3>
+  <p>
+    Each entry of <code>words</code> is <code>[startMs, durationMs, "text"]</code>, one per word or syllable, in the order they appear in <code>text</code>.
+    Each carries its own trailing space, so joining the texts gives the line. A fourth element marks a background vocal.
+  </p>
+  <p>
+    Lines may overlap. When a line starts before the previous one has ended, both are being sung, and a display shows both as active.
+    Background vocals are timed on their own and are often sung over the lead, so a display should not assume the entries of <code>words</code> follow one another in time.
+    The <code>end</code> of a line is when it stops being sung, not when the next one starts.
+  </p>
+
+  <h2>Device to host</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Message</th>
+        <th>Fields</th>
+        <th>Meaning</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>hello</code></td>
+        <td><code>protocol</code>, <code>device</code>, <code>session</code>, <code>want</code></td>
+        <td>Acknowledges the session. <code>want.lyrics</code> is <code>"words"</code>, <code>"lines"</code> or <code>"none"</code>, <code>want.artwork</code> gives a size and an image type, <code>want.theme</code> is a boolean</td>
+      </tr>
+      <tr>
+        <td><code>ping</code></td>
+        <td>None</td>
+        <td>Asks for a <code>state</code> now</td>
+      </tr>
+      <tr>
+        <td><code>command</code></td>
+        <td><code>action</code>, and <code>delta</code>, <code>value</code> or <code>position</code> where the action needs one</td>
+        <td><code>playPause</code>, <code>play</code>, <code>pause</code>, <code>next</code>, <code>previous</code>, <code>volume</code> (the player's volume, not the system's), <code>seek</code></td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h2>Example</h2>
+  <p>Lines starting with <code>→</code> go from the host to the device, lines starting with <code>←</code> come back.</p>
+  <pre><code class="language-json">{`→ {"type":"hello","protocol":1,"app":"better-lyrics","version":"3.2.0.4","session":"k3f9x2"}
+← {"type":"hello","protocol":1,"device":"Desk display","session":"k3f9x2","want":{"lyrics":"words","theme":true,"artwork":{"size":480,"mime":"image/jpeg"}}}
+→ {"type":"track","id":"dQw4w9WgXcQ","title":"Never Gonna Give You Up","artist":"Rick Astley","album":"Whenever You Need Somebody","duration":213000}
+→ {"type":"state","id":"dQw4w9WgXcQ","playing":true,"position":18250,"rate":1,"volume":70,"muted":false}
+→ {"type":"lyrics","id":"dQw4w9WgXcQ","status":"ok","sync":"word","count":58,"source":"Better Lyrics"}
+→ {"type":"line","index":0,"start":18800,"end":22100,"text":"We're no strangers to love","words":[[18800,420,"We're "],[19220,310,"no "],[19530,880,"strangers "],[20410,300,"to "],[20710,1390,"love"]]}
+→ {"type":"lyrics_end","id":"dQw4w9WgXcQ"}
+← {"type":"ping"}
+→ {"type":"state","id":"dQw4w9WgXcQ","playing":true,"position":20260,"rate":1,"volume":70,"muted":false}
+← {"type":"command","action":"volume","delta":-4}
+→ {"type":"state","id":"dQw4w9WgXcQ","playing":true,"position":20391,"rate":1,"volume":66,"muted":false}`}</code></pre>
+
+  <h2>Building a display</h2>
+  <ul>
+    <li>Read lines, parse JSON, switch on <code>type</code>, ignore what you do not know.</li>
+    <li>Answer the host's <code>hello</code> with your own, echoing its <code>session</code>. Ask only for what you can show: a display without a screen for art leaves <code>want.artwork</code> out.</li>
+    <li>Keep your own clock between <code>state</code> messages: the position advances at <code>rate</code> while <code>playing</code> is true. Send <code>ping</code> every two seconds to correct it.</li>
+    <li>Drop everything you hold for a track when a <code>track</code> with another <code>id</code> arrives.</li>
+    <li>Send commands only while the host is answering your pings.</li>
+  </ul>
+</DocsLayout>

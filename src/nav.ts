@@ -64,6 +64,12 @@ export const navSections: NavSection[] = [
       { href: '/theming/agents', label: 'Guide for agents', description: 'A compact Better Lyrics theming reference for AI agents: CSS variables, DOM structure, selectors and theme patterns.' },
     ],
   },
+  {
+    title: 'External display',
+    links: [
+      { href: '/external-display', label: 'Serial protocol', description: 'Show the current song and its synced lyrics on an external display: the Better Lyrics option, and the line-delimited JSON protocol a display speaks over a serial port.' },
+    ],
+  },
   { title: 'Playground', links: [{ href: '/playground', label: 'Sandbox', description: 'Try the Better Lyrics API in your browser and preview the lyrics in the Braccato engine.' }], paged: false },
   { title: 'Reference', links: referenceLinks },
 ];
